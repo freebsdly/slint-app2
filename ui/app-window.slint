@@ -1,0 +1,43 @@
+import { Button, VerticalBox, AboutSlint } from "std-widgets.slint";
+
+export component AppWindow inherits Window {
+    in-out property <int> counter: 42;
+    callback request-increase-value();
+    callback request-decrease-value();
+
+    VerticalBox {
+        padding: 30px;
+        spacing: 20px;
+        min-width: 300px;
+
+        AboutSlint { }
+
+        Text {
+            text: "Counter: \{root.counter}";
+            horizontal-alignment: center;
+            font-size: 28px;
+            font-weight: 700;
+        }
+
+        HorizontalLayout {
+            spacing: 20px;
+            alignment: center;
+
+            Button {
+                text: "Increase value";
+                height: 40px;
+                clicked => {
+                    root.request-increase-value();
+                }
+            }
+
+            Button {
+                text: "Decrease value";
+                height: 40px;
+                clicked => {
+                    root.request-decrease-value();
+                }
+            }
+        }
+    }
+}
