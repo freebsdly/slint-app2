@@ -20,6 +20,8 @@ hound = "3.5"
 #
 thiserror = "2.0"
 anyhow = "1.0"
+# 时间处理
+chrono = { version = "0.4", features = ["serde"] }
 
 [build-dependencies]
 slint-build = "1.13"

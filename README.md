@@ -1,38 +1,55 @@
-# Slint Rust Template
+# Slint App with Audio Recording
 
-A template for a Rust application that's using [Slint](https://slint.rs/) for the user interface.
+This is a demo application showcasing how to integrate audio recording functionality in a Slint-based Android application written in Rust.
 
-## About
+## Features
 
-This template helps you get started developing a Rust application with Slint as toolkit
-for the user interface. It demonstrates the integration between the `.slint` UI markup and
-Rust code, how to react to callbacks, get and set properties, and use basic widgets.
+- UI built with Slint
+- Audio recording capability using CPAL
+- Android permission handling for microphone access
+- Cross-platform design (though currently focused on Android)
 
-## Usage
+## Android Setup
 
-1. Install Rust by following its [getting-started guide](https://www.rust-lang.org/learn/get-started).
-   Once this is done, you should have the `rustc` compiler and the `cargo` build system installed in your `PATH`.
-2. Download and extract the [ZIP archive of this repository](https://github.com/slint-ui/slint-rust-template/archive/refs/heads/main.zip).
-3. Rename the extracted directory and change into it:
-    ```
-    mv slint-rust-template-main my-project
-    cd my-project    
-    ```
-4. Build with `cargo`:
-    ```
-    cargo build
-    ```
-5. Run the application binary:
-    ```
-    cargo run
-    ```
+To build and run this application on Android, you'll need:
 
-We recommend using an IDE for development, along with our [LSP-based IDE integration for `.slint` files](https://github.com/slint-ui/slint/blob/master/tools/lsp/README.md). You can also load this project directly in [Visual Studio Code](https://code.visualstudio.com) and install our [Slint extension](https://marketplace.visualstudio.com/items?itemName=Slint.slint).
+1. Android SDK
+2. Android NDK
+3. Rust with Android targets installed
 
-## Next Steps
+### Permissions
 
-We hope that this template helps you get started, and that you enjoy exploring making user interfaces with Slint. To learn more
-about the Slint APIs and the `.slint` markup language, check out our [online documentation](https://slint.dev/docs).
+The app requires the `RECORD_AUDIO` permission to function properly. This permission is:
+- Declared in the AndroidManifest.xml
+- Requested at app startup using JNI to call into Java code
 
-Don't forget to edit this readme to replace it by yours, and edit the `name =` field in `Cargo.toml` to match the name of your
-project.
+The permission request is handled through the `PermissionHelper.java` class which checks and requests the necessary permissions.
+
+## Building for Android
+
+```bash
+# Add Android targets
+rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android i686-linux-android
+
+# Install cargo-apk
+cargo install cargo-apk
+
+# Build and run
+cargo apk run
+```
+
+## Project Structure
+
+- `src/lib.rs`: Main entry point and UI logic
+- `src/voice_record.rs`: Audio recording implementation
+- `java/com/yourapp/PermissionHelper.java`: Android permission handling
+- `ui/app-window.slint`: UI definition
+
+## How It Works
+
+On Android, the app follows these steps:
+
+1. When the app starts, it initializes logging and checks for audio recording permissions
+2. If permissions are not granted, it requests them through JNI calls to Java helper methods
+3. The UI provides buttons to increase/decrease a counter and to start/stop recording
+4. Audio is recorded using the CPAL library and saved as WAV files

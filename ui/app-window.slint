@@ -1,11 +1,15 @@
 import { Button, VerticalBox, AboutSlint } from "std-widgets.slint";
-import {LineEdit, StandardButton} from "std-widgets.slint";
+import {LineEdit, TextEdit, StandardButton} from "std-widgets.slint";
 
 export component AppWindow inherits Window {
     in-out property <int> counter: 42;
+    // 添加应用信息属性
+    in-out property <string> app-info;
     callback request-increase-value();
     callback request-decrease-value();
     callback request-record();
+    // 添加事件回调
+    callback event-received(string);
 
     VerticalBox {
         padding: 30px;
@@ -20,12 +24,14 @@ export component AppWindow inherits Window {
             font-size: 28px;
             font-weight: 700;
         }
-
-        LineEdit {
-            text: "Enter a number";
-            placeholder-text: "Enter a number";
+        
+        TextEdit {
+            // 使用TextEdit显示所有应用信息
+            text: root.app-info;
+            placeholder-text: "App information will be shown here";
             horizontal-alignment: center;
             width: 100%;
+            height: 250px;
         }
 
         HorizontalLayout {
@@ -62,16 +68,6 @@ export component AppWindow inherits Window {
                     root.request-record();
                 }
             }
-        }
-        
-        Text {
-            text: root.counter == 0 ? "Ready to record" : 
-                  root.counter == 1 ? "Recording..." : 
-                  root.counter == -1 ? "Error!" : 
-                  "Recording stopped";
-            horizontal-alignment: center;
-            font-size: 18px;
-            font-weight: 500;
         }
     }
 }
