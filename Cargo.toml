@@ -28,3 +28,12 @@ slint-build = "1.13"
 
 [lib]
 crate-type = ["cdylib"]
+
+# Android specific configuration for cargo-apk
+[package.metadata.android]
+package = "top.qinhuajun.slint_app2"
+
+# 添加AAudio后端支持，这在Android上更可靠
+[package.metadata.android.sdk]
+min_sdk_version = 21
+target_sdk_version = 29

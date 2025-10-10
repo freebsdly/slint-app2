@@ -31,7 +31,7 @@ fn android_main(app: slint::android::AndroidApp) -> Result<(), anyhow::Error> {
     );
 
     // 在应用启动时创建一个文件来验证应用是否正常运行
-    let file_path = "/data/data/rust.slint_app2/startup_test.txt";
+    let file_path = "/storage/emulated/0/Android/data/top.qinhuajun.slint_app2/startup_test.txt";
     let file_write_result = match File::create(&file_path) {
         Ok(mut file) => {
             let content = format!("应用启动时间: {}\n", Utc::now().to_rfc3339());
@@ -201,7 +201,9 @@ fn android_main(app: slint::android::AndroidApp) -> Result<(), anyhow::Error> {
                     }
                 }
             } else {
-                match recorder.start_recording("/data/data/rust.slint_app2/recording.wav") {
+                match recorder.start_recording(
+                    "/storage/emulated/0/Android/data/top.qinhuajun.slint_app2/recording.wav",
+                ) {
                     Ok(_) => {
                         info!("录音已开始");
                         let current_info = ui.get_app_info();
