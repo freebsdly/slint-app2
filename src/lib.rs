@@ -7,7 +7,6 @@ use voice_record::VoiceRecorder;
 use chrono::Utc;
 use std::fs::{File, read_to_string};
 use std::io::Write;
-use std::path::Path;
 // 添加获取当前目录的引入
 use std::env;
 // 添加读取目录内容的引入
@@ -19,6 +18,13 @@ lazy_static::lazy_static! {
 }
 
 slint::include_modules!();
+
+/// 更新应用信息显示
+fn update_app_info(ui: &AppWindow, additional_info: &str) {
+    let current_info = ui.get_app_info();
+    let new_info = format!("{}\n{}", current_info, additional_info);
+    ui.set_app_info(new_info.into());
+}
 
 #[cfg(target_os = "android")]
 #[unsafe(no_mangle)]
@@ -32,20 +38,21 @@ fn android_main(app: slint::android::AndroidApp) -> Result<(), anyhow::Error> {
 
     // 在应用启动时创建一个文件来验证应用是否正常运行
     let file_path = "/storage/emulated/0/Android/data/top.qinhuajun.slint_app2/startup_test.txt";
-    let file_write_result = match File::create(&file_path) {
+    let mut app_info = String::new();
+    
+    match File::create(&file_path) {
         Ok(mut file) => {
             let content = format!("应用启动时间: {}\n", Utc::now().to_rfc3339());
             if let Err(e) = file.write_all(content.as_bytes()) {
                 error!("写入启动文件失败: {}", e);
-                Err(e)
             } else {
                 info!("成功创建启动文件: {}", file_path);
-                Ok(())
+                app_info.push_str(&format!("成功创建启动文件: {}\n", file_path));
             }
         }
         Err(e) => {
             error!("创建启动文件失败: {}", e);
-            Err(e)
+            app_info.push_str(&format!("创建启动文件失败: {}\n", e));
         }
     };
 
@@ -69,9 +76,6 @@ fn android_main(app: slint::android::AndroidApp) -> Result<(), anyhow::Error> {
 
     let ui = AppWindow::new()?;
     debug!("UI界面创建完成");
-
-    // 构建应用信息字符串
-    let mut app_info = String::new();
 
     // 获取当前工作目录并添加到应用信息中
     match env::current_dir() {
@@ -114,19 +118,15 @@ fn android_main(app: slint::android::AndroidApp) -> Result<(), anyhow::Error> {
 
     // 添加文件内容信息
     app_info.push_str("\n文件内容:\n");
-    if file_write_result.is_ok() {
-        match read_to_string(file_path) {
-            Ok(content) => {
-                app_info.push_str(&format!("{}\n", content));
-                info!("成功读取文件内容: {}", file_path);
-            }
-            Err(e) => {
-                error!("读取文件失败 {}: {}", file_path, e);
-                app_info.push_str(&format!("无法读取文件内容: {}\n", e));
-            }
+    match read_to_string(file_path) {
+        Ok(content) => {
+            app_info.push_str(&format!("{}\n", content));
+            info!("成功读取文件内容: {}", file_path);
         }
-    } else {
-        app_info.push_str("文件写入失败，无法读取内容\n");
+        Err(e) => {
+            error!("读取文件失败 {}: {}", file_path, e);
+            app_info.push_str(&format!("无法读取文件内容: {}\n", e));
+        }
     }
 
     // 添加事件日志标题
@@ -136,95 +136,69 @@ fn android_main(app: slint::android::AndroidApp) -> Result<(), anyhow::Error> {
     ui.set_app_info(app_info.into());
 
     // 创建事件处理回调
-    let event_received = {
-        let ui_handle = ui.as_weak();
-        move |event_text: slint::SharedString| {
-            let ui = ui_handle.unwrap();
-            let current_info = ui.get_app_info();
-            let new_info = format!("{}\n{}", current_info, event_text);
-            ui.set_app_info(new_info.into());
-        }
+    let ui_handle = ui.as_weak();
+    let event_received = move |event_text: slint::SharedString| {
+        let ui = ui_handle.unwrap();
+        update_app_info(&ui, &event_text);
     };
 
-    let request_increase_value = {
-        let ui_handle = ui.as_weak();
-        move || {
-            debug!("点击增加按钮");
-            let ui = ui_handle.unwrap();
-            let current_value = ui.get_counter();
-            ui.set_counter(current_value + 1);
+    let ui_handle = ui.as_weak();
+    let request_increase_value = move || {
+        debug!("点击增加按钮");
+        let ui = ui_handle.unwrap();
+        let current_value = ui.get_counter();
+        ui.set_counter(current_value + 1);
 
-            // 当计数器增加时，添加事件到应用信息中
-            let event_text = format!("计数器增加: {}", current_value + 1);
-            let current_info = ui.get_app_info();
-            let new_info = format!("{}\n{}", current_info, event_text);
-            ui.set_app_info(new_info.into());
-        }
+        // 当计数器增加时，添加事件到应用信息中
+        update_app_info(&ui, &format!("计数器增加: {}", current_value + 1));
     };
 
-    let request_decrease_value = {
-        let ui_handle = ui.as_weak();
-        move || {
-            debug!("点击减少按钮");
-            let ui = ui_handle.unwrap();
-            let current_value = ui.get_counter();
-            ui.set_counter(current_value - 1);
+    let ui_handle = ui.as_weak();
+    let request_decrease_value = move || {
+        debug!("点击减少按钮");
+        let ui = ui_handle.unwrap();
+        let current_value = ui.get_counter();
+        ui.set_counter(current_value - 1);
 
-            // 当计数器减少时，添加事件到应用信息中
-            let event_text = format!("计数器减少: {}", current_value - 1);
-            let current_info = ui.get_app_info();
-            let new_info = format!("{}\n{}", current_info, event_text);
-            ui.set_app_info(new_info.into());
-        }
+        // 当计数器减少时，添加事件到应用信息中
+        update_app_info(&ui, &format!("计数器减少: {}", current_value - 1));
     };
 
-    let request_record = {
-        let ui_handle = ui.as_weak();
-        move || {
-            debug!("点击录音按钮");
-            let ui = ui_handle.unwrap();
-            // 使用录音器开始或停止录音
-            let mut recorder = RECORDER.lock().unwrap();
-            if recorder.is_recording() {
-                match recorder.stop_recording() {
-                    Ok(_) => {
-                        info!("录音已停止");
-                        let current_info = ui.get_app_info();
-                        let new_info = format!("{}\n录音已停止", current_info);
-                        ui.set_app_info(new_info.into());
-                    }
-                    Err(e) => {
-                        error!("停止录音失败: {}", e);
-                        let current_info = ui.get_app_info();
-                        let new_info = format!("{}\n停止录音失败: {}", current_info, e);
-                        ui.set_app_info(new_info.into());
-                    }
+    let ui_handle = ui.as_weak();
+    let request_record = move || {
+        debug!("点击录音按钮");
+        let ui = ui_handle.unwrap();
+        // 使用录音器开始或停止录音
+        let mut recorder = RECORDER.lock().unwrap();
+        if recorder.is_recording() {
+            match recorder.stop_recording() {
+                Ok(_) => {
+                    info!("录音已停止");
+                    update_app_info(&ui, "录音已停止");
                 }
-            } else {
-                match recorder.start_recording(
-                    "/storage/emulated/0/Android/data/top.qinhuajun.slint_app2/recording.wav",
-                ) {
-                    Ok(_) => {
-                        info!("录音已开始");
-                        let current_info = ui.get_app_info();
-                        let new_info = format!("{}\n录音已开始", current_info);
-                        ui.set_app_info(new_info.into());
-                    }
-                    Err(e) => {
-                        error!("开始录音失败: {}", e);
-                        let current_info = ui.get_app_info();
-                        let new_info = format!("{}\n开始录音失败: {}", current_info, e);
-                        ui.set_app_info(new_info.into());
-                    }
+                Err(e) => {
+                    error!("停止录音失败: {}", e);
+                    update_app_info(&ui, &format!("停止录音失败: {}", e));
+                }
+            }
+        } else {
+            match recorder.start_recording(
+                "/storage/emulated/0/Android/data/top.qinhuajun.slint_app2/recording.wav",
+            ) {
+                Ok(_) => {
+                    info!("录音已开始");
+                    update_app_info(&ui, "录音已开始");
+                }
+                Err(e) => {
+                    error!("开始录音失败: {}", e);
+                    update_app_info(&ui, &format!("开始录音失败: {}", e));
                 }
             }
         }
     };
 
     ui.on_request_increase_value(request_increase_value);
-
     ui.on_request_decrease_value(request_decrease_value);
-
     ui.on_request_record(request_record);
 
     // 注册事件回调
