@@ -1,9 +1,11 @@
 import { Button, VerticalBox, AboutSlint } from "std-widgets.slint";
+import {LineEdit, StandardButton} from "std-widgets.slint";
 
 export component AppWindow inherits Window {
     in-out property <int> counter: 42;
     callback request-increase-value();
     callback request-decrease-value();
+    callback request-record();
 
     VerticalBox {
         padding: 30px;
@@ -17,6 +19,13 @@ export component AppWindow inherits Window {
             horizontal-alignment: center;
             font-size: 28px;
             font-weight: 700;
+        }
+
+        LineEdit {
+            text: "Enter a number";
+            placeholder-text: "Enter a number";
+            horizontal-alignment: center;
+            width: 100%;
         }
 
         HorizontalLayout {
@@ -38,6 +47,31 @@ export component AppWindow inherits Window {
                     root.request-decrease-value();
                 }
             }
+        }
+
+        HorizontalLayout {
+            spacing: 20px;
+            alignment: center;
+
+            Button {
+                text: "Record";
+                height: 40px;
+                width: 100%;
+
+                clicked => {
+                    root.request-record();
+                }
+            }
+        }
+        
+        Text {
+            text: root.counter == 0 ? "Ready to record" : 
+                  root.counter == 1 ? "Recording..." : 
+                  root.counter == -1 ? "Error!" : 
+                  "Recording stopped";
+            horizontal-alignment: center;
+            font-size: 18px;
+            font-weight: 500;
         }
     }
 }

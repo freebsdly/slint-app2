@@ -7,10 +7,22 @@ edition = "2024"
 
 [dependencies]
 slint = { version = "1.13.1", features = ["backend-android-activity-06"] }
-jni = "0.18.0"
+# android
+jni = "0.21"
+log = "0.4"
+android_logger = "0.15"
+lazy_static = "1.4"
+#
+tokio = { version = "1.47", features = ["full"] }
+# 音频捕获
+cpal = "0.16"
+hound = "3.5"
+#
+thiserror = "2.0"
+anyhow = "1.0"
 
 [build-dependencies]
-slint-build = "1.13.1"
+slint-build = "1.13"
 
 [lib]
 crate-type = ["cdylib"]
