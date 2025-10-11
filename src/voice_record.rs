@@ -87,13 +87,13 @@ impl VoiceRecorder {
 
         let channels = config.channels;
         let sample_rate = config.sample_rate.0;
-        
+
         // 根据样本格式启动相应的录音流
         match sample_format {
             cpal::SampleFormat::I8 => self.start_stream::<i8>(device, config, sample_format)?,
             cpal::SampleFormat::I16 => self.start_stream::<i16>(device, config, sample_format)?,
             cpal::SampleFormat::I32 => self.start_stream::<i32>(device, config, sample_format)?,
-            cpal::SampleFormat::F32 => self.start_stream_f32(device, config, sample_format)?,
+            cpal::SampleFormat::F32 => self.start_stream_f32(device, config)?,
             format => return Err(format!("Unsupported sample format: {}", format).into()),
         }
 
@@ -133,13 +133,15 @@ impl VoiceRecorder {
         // 首先尝试逐一使用支持的配置
         for supported_config in &supported_configs {
             info!("尝试支持的配置范围: {:?}", supported_config);
-            
+
             // 尝试最大采样率
             let config = supported_config.with_max_sample_rate();
             info!("尝试使用最大采样率的配置: {:?}", config);
             let sample_format = supported_config.sample_format();
             let stream_config: cpal::StreamConfig = config.into();
-            if let Ok(()) = self.try_config(device, filename.as_ref(), &stream_config, sample_format) {
+            if let Ok(()) =
+                self.try_config(device, filename.as_ref(), &stream_config, sample_format)
+            {
                 return Ok(());
             }
         }
@@ -151,7 +153,9 @@ impl VoiceRecorder {
                 info!("尝试使用44100Hz采样率的配置: {:?}", config);
                 let sample_format = supported_config.sample_format();
                 let stream_config: cpal::StreamConfig = config.into();
-                if let Ok(()) = self.try_config(device, filename.as_ref(), &stream_config, sample_format) {
+                if let Ok(()) =
+                    self.try_config(device, filename.as_ref(), &stream_config, sample_format)
+                {
                     return Ok(());
                 }
             }
@@ -161,7 +165,9 @@ impl VoiceRecorder {
                 info!("尝试使用48000Hz采样率的配置: {:?}", config);
                 let sample_format = supported_config.sample_format();
                 let stream_config: cpal::StreamConfig = config.into();
-                if let Ok(()) = self.try_config(device, filename.as_ref(), &stream_config, sample_format) {
+                if let Ok(()) =
+                    self.try_config(device, filename.as_ref(), &stream_config, sample_format)
+                {
                     return Ok(());
                 }
             }
@@ -171,7 +177,9 @@ impl VoiceRecorder {
             info!("尝试使用最小采样率的配置: {:?}", config);
             let sample_format = supported_config.sample_format();
             let stream_config: cpal::StreamConfig = config.into();
-            if let Ok(()) = self.try_config(device, filename.as_ref(), &stream_config, sample_format) {
+            if let Ok(()) =
+                self.try_config(device, filename.as_ref(), &stream_config, sample_format)
+            {
                 return Ok(());
             }
         }
@@ -185,8 +193,13 @@ impl VoiceRecorder {
                     // 强制设置为单声道
                     let mut stream_config: cpal::StreamConfig = config.into();
                     stream_config.channels = 1;
-                    
-                    if let Ok(()) = self.try_config(device, filename.as_ref(), &stream_config, supported_config.sample_format()) {
+
+                    if let Ok(()) = self.try_config(
+                        device,
+                        filename.as_ref(),
+                        &stream_config,
+                        supported_config.sample_format(),
+                    ) {
                         return Ok(());
                     }
                 }
@@ -195,11 +208,14 @@ impl VoiceRecorder {
 
         // 如果所有配置都失败了，尝试收集错误信息
         let mut last_error = None;
-        
+
         // 再次尝试逐一使用支持的配置并收集错误
         for supported_config in &supported_configs {
-            info!("再次尝试支持的配置范围以收集错误信息: {:?}", supported_config);
-            
+            info!(
+                "再次尝试支持的配置范围以收集错误信息: {:?}",
+                supported_config
+            );
+
             // 尝试最大采样率
             let config = supported_config.with_max_sample_rate();
             info!("尝试使用最大采样率的配置: {:?}", config);
@@ -216,10 +232,7 @@ impl VoiceRecorder {
 
         // 如果所有配置都失败了，返回最后一个错误
         let final_error = last_error.unwrap_or_else(|| "所有配置尝试均失败".into());
-        error!(
-            "所有音频配置尝试均失败。最后一个错误: {}",
-            final_error
-        );
+        error!("所有音频配置尝试均失败。最后一个错误: {}", final_error);
         Err(final_error.into())
     }
 
@@ -276,12 +289,12 @@ impl VoiceRecorder {
             cpal::SampleFormat::I8 => self.start_stream::<i8>(device, config, sample_format)?,
             cpal::SampleFormat::I16 => self.start_stream::<i16>(device, config, sample_format)?,
             cpal::SampleFormat::I32 => self.start_stream::<i32>(device, config, sample_format)?,
-            cpal::SampleFormat::F32 => self.start_stream_f32(device, config, sample_format)?,
+            cpal::SampleFormat::F32 => self.start_stream_f32(device, config)?,
             format => {
                 let err_msg = format!("不支持的样本格式: {:?}", format);
                 error!("{}", err_msg);
                 return Err(err_msg.into());
-            },
+            }
         }
 
         self.is_recording = true;
@@ -323,62 +336,6 @@ impl VoiceRecorder {
         self.is_recording
     }
 
-    /// 构建音频流
-    fn build_stream<T>(
-        &mut self,
-        device: &cpal::Device,
-        config: &cpal::StreamConfig,
-    ) -> Result<cpal::Stream, Box<dyn std::error::Error>>
-    where
-        T: SizedSample + FromSample<f32>,
-        f32: FromSample<T>,
-    {
-        let writer = self.writer.clone();
-
-        let err_fn = |err| {
-            error!("音频流错误 (类型: {}): {}", std::any::type_name::<T>(), err);
-        };
-
-        let stream = device.build_input_stream(
-            config,
-            move |data: &[T], _: &cpal::InputCallbackInfo| {
-                write_data_from_sample::<T>(data, &writer).unwrap_or_else(|err| {
-                    error!("写入音频数据错误 (类型: {}): {}", std::any::type_name::<T>(), err);
-                });
-            },
-            err_fn,
-            None,
-        )?;
-
-        Ok(stream)
-    }
-
-    /// 构建音频流（专门用于F32格式）
-    fn build_stream_f32(
-        &mut self,
-        device: &cpal::Device,
-        config: &cpal::StreamConfig,
-    ) -> Result<cpal::Stream, Box<dyn std::error::Error>> {
-        let writer = self.writer.clone();
-
-        let err_fn = |err| {
-            error!("F32音频流错误: {}", err);
-        };
-
-        let stream = device.build_input_stream(
-            config,
-            move |data: &[f32], _: &cpal::InputCallbackInfo| {
-                write_data_f32(data, &writer).unwrap_or_else(|err| {
-                    error!("写入F32音频数据错误: {}", err);
-                });
-            },
-            err_fn,
-            None,
-        )?;
-
-        Ok(stream)
-    }
-
     /// 启动音频流
     fn start_stream<F>(
         &mut self,
@@ -396,8 +353,10 @@ impl VoiceRecorder {
 
         // 改进错误处理，提供更详细的错误信息
         let err_fn = move |err| {
-            error!("音频流发生错误: {} (格式: {:?}, 通道数: {}, 采样率: {})", 
-                   err, sample_format, channels, sample_rate);
+            error!(
+                "音频流发生错误: {} (格式: {:?}, 通道数: {}, 采样率: {})",
+                err, sample_format, channels, sample_rate
+            );
         };
 
         // 尝试不同的缓冲区大小，以解决可能的后端问题
@@ -413,15 +372,19 @@ impl VoiceRecorder {
                 None,
             )
             .map_err(|e| {
-                let err_msg = format!("无法构建输入流: {} (格式: {:?}, 通道数: {}, 采样率: {})", 
-                                     e, sample_format, channels, sample_rate);
+                let err_msg = format!(
+                    "无法构建输入流: {} (格式: {:?}, 通道数: {}, 采样率: {})",
+                    e, sample_format, channels, sample_rate
+                );
                 error!("{}", err_msg);
                 err_msg
             })?;
 
         stream.play().map_err(|e| {
-            let err_msg = format!("无法启动音频流播放: {} (格式: {:?}, 通道数: {}, 采样率: {})", 
-                                 e, sample_format, channels, sample_rate);
+            let err_msg = format!(
+                "无法启动音频流播放: {} (格式: {:?}, 通道数: {}, 采样率: {})",
+                e, sample_format, channels, sample_rate
+            );
             error!("{}", err_msg);
             err_msg
         })?;
@@ -434,7 +397,6 @@ impl VoiceRecorder {
         &mut self,
         device: &cpal::Device,
         config: &cpal::StreamConfig,
-        sample_format: cpal::SampleFormat,
     ) -> Result<(), Box<dyn std::error::Error>> {
         let writer = self.writer.clone();
         let channels = config.channels;
@@ -442,8 +404,10 @@ impl VoiceRecorder {
 
         // 改进错误处理，提供更详细的错误信息
         let err_fn = move |err| {
-            error!("F32音频流发生错误: {} (通道数: {}, 采样率: {})", 
-                   err, channels, sample_rate);
+            error!(
+                "F32音频流发生错误: {} (通道数: {}, 采样率: {})",
+                err, channels, sample_rate
+            );
         };
 
         // 尝试不同的缓冲区大小，以解决可能的后端问题
@@ -459,15 +423,19 @@ impl VoiceRecorder {
                 None,
             )
             .map_err(|e| {
-                let err_msg = format!("无法构建F32输入流: {} (通道数: {}, 采样率: {})", 
-                                     e, channels, sample_rate);
+                let err_msg = format!(
+                    "无法构建F32输入流: {} (通道数: {}, 采样率: {})",
+                    e, channels, sample_rate
+                );
                 error!("{}", err_msg);
                 err_msg
             })?;
 
         stream.play().map_err(|e| {
-            let err_msg = format!("无法启动F32音频流播放: {} (通道数: {}, 采样率: {})", 
-                                 e, channels, sample_rate);
+            let err_msg = format!(
+                "无法启动F32音频流播放: {} (通道数: {}, 采样率: {})",
+                e, channels, sample_rate
+            );
             error!("{}", err_msg);
             err_msg
         })?;
@@ -520,5 +488,87 @@ fn write_data_f32(
 impl Default for VoiceRecorder {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+#[cfg(test)]
+#[cfg(target_os = "linux")]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_write_data_from_sample() {
+        // 创建临时文件
+        let test_file = "test_write_data.wav";
+        let spec = WavSpec {
+            channels: 1,
+            sample_rate: 44100,
+            bits_per_sample: 16,
+            sample_format: hound::SampleFormat::Int,
+        };
+
+        let file = File::create(test_file).unwrap();
+        let buffer = BufWriter::new(file);
+        let writer = WavWriter::new(buffer, spec).unwrap();
+        let writer_arc = Arc::new(Mutex::new(Some(writer)));
+
+        // 测试数据
+        let test_data: Vec<i16> = vec![100, 200, 300, 400, 500];
+
+        // 调用函数
+        assert!(write_data_from_sample(&test_data, &writer_arc).is_ok());
+
+        // 完成写入
+        let mut guard = writer_arc.lock().unwrap();
+        let writer = guard.take().unwrap();
+        writer.finalize().unwrap();
+        drop(guard);
+
+        // 检查文件是否存在
+        assert!(Path::new(test_file).exists());
+        // 检查文件大小
+        let metadata = std::fs::metadata(test_file).unwrap();
+        assert!(metadata.len() > 0);
+
+        // 清理测试文件
+        std::fs::remove_file(test_file).unwrap();
+    }
+
+    #[test]
+    fn test_write_data_f32() {
+        // 创建临时文件
+        let test_file = "test_write_data_f32.wav";
+        let spec = WavSpec {
+            channels: 1,
+            sample_rate: 44100,
+            bits_per_sample: 16,
+            sample_format: hound::SampleFormat::Int,
+        };
+
+        let file = File::create(test_file).unwrap();
+        let buffer = BufWriter::new(file);
+        let writer = WavWriter::new(buffer, spec).unwrap();
+        let writer_arc = Arc::new(Mutex::new(Some(writer)));
+
+        // 测试数据
+        let test_data: Vec<f32> = vec![0.1, 0.2, 0.3, 0.4, 0.5];
+
+        // 调用函数
+        assert!(write_data_f32(&test_data, &writer_arc).is_ok());
+
+        // 完成写入
+        let mut guard = writer_arc.lock().unwrap();
+        let writer = guard.take().unwrap();
+        writer.finalize().unwrap();
+        drop(guard);
+
+        // 检查文件是否存在
+        assert!(Path::new(test_file).exists());
+        // 检查文件大小
+        let metadata = std::fs::metadata(test_file).unwrap();
+        assert!(metadata.len() > 0);
+
+        // 清理测试文件
+        std::fs::remove_file(test_file).unwrap();
     }
 }

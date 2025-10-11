@@ -1,16 +1,23 @@
-use android_logger::Config;
-use log::{LevelFilter, debug, error, info, trace, warn};
+use cfg_if::cfg_if;
+
+cfg_if! {
+    if #[cfg(target_os = "android")] {
+        use android_logger::Config;
+        use log::{LevelFilter, debug, error, info, trace, warn};
+        use chrono::Utc;
+        use std::fs::{File, read_to_string};
+        use std::fs;
+        use std::io::Write;
+    }
+}
+
 mod voice_record;
+mod voice_record_test;
+mod file_logger;
+
+use std::env;
 use std::sync::{Arc, Mutex};
 use voice_record::VoiceRecorder;
-// 添加文件操作相关引入
-use chrono::Utc;
-use std::fs::{File, read_to_string};
-use std::io::Write;
-// 添加获取当前目录的引入
-use std::env;
-// 添加读取目录内容的引入
-use std::fs;
 
 // 全局录音器实例
 lazy_static::lazy_static! {
@@ -19,7 +26,7 @@ lazy_static::lazy_static! {
 
 slint::include_modules!();
 
-/// 更新应用信息显示
+#[cfg(target_os = "android")]
 fn update_app_info(ui: &AppWindow, additional_info: &str) {
     let current_info = ui.get_app_info();
     let new_info = format!("{}\n{}", current_info, additional_info);
@@ -35,11 +42,26 @@ fn android_main(app: slint::android::AndroidApp) -> Result<(), anyhow::Error> {
             .with_max_level(LevelFilter::Trace)
             .with_tag("slint-app2"),
     );
+    
+    // 初始化文件日志记录器
+    let log_file_path = "/storage/emulated/0/Android/data/top.qinhuajun.slint_app2/app.log";
+    match file_logger::FileLogger::new(&log_file_path) {
+        Ok(logger) => {
+            if let Err(e) = logger.init(LevelFilter::Trace) {
+                eprintln!("初始化文件日志记录器失败: {}", e);
+            } else {
+                info!("文件日志记录器初始化成功: {}", log_file_path);
+            }
+        }
+        Err(e) => {
+            eprintln!("创建文件日志记录器失败: {}", e);
+        }
+    }
 
     // 在应用启动时创建一个文件来验证应用是否正常运行
     let file_path = "/storage/emulated/0/Android/data/top.qinhuajun.slint_app2/startup_test.txt";
     let mut app_info = String::new();
-    
+
     match File::create(&file_path) {
         Ok(mut file) => {
             let content = format!("应用启动时间: {}\n", Utc::now().to_rfc3339());
