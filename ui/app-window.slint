@@ -1,5 +1,6 @@
 import { Button, VerticalBox, AboutSlint, ScrollView } from "std-widgets.slint";
 import {LineEdit, TextEdit, StandardButton} from "std-widgets.slint";
+import { Switch ,ListView, TabWidget} from "std-widgets.slint";
 
 export component AppWindow inherits Window {
     in-out property <int> counter: 0;
@@ -11,64 +12,98 @@ export component AppWindow inherits Window {
     // 添加事件回调
     callback event-received(string);
 
-    VerticalBox {
-        padding: 30px;
-        spacing: 20px;
-        min-width: 300px;
+    TabWidget {
+        Tab {
+            title: "First";
+            VerticalBox {
+                padding: 10px;
+                spacing: 10px;
+                min-width: 300px;
 
-        AboutSlint { }
+                Switch {
+                    text: "Hello World";
+                }
 
-        Text {
-            text: "Counter: \{root.counter}";
-            horizontal-alignment: center;
-            font-size: 28px;
-            font-weight: 700;
-        }
-        
-        TextEdit {
-            // 使用TextEdit显示所有应用信息，设置为只读模式
-            text: root.app-info;
-            placeholder-text: "App information will be shown here";
-            horizontal-alignment: center;
-            width: 100%;
-            height: 250px;
-            // 禁用编辑功能，使其成为只读组件
-            read-only: true;
-        }
+                Text {
+                    text: "Counter: \{root.counter}";
+                    horizontal-alignment: center;
+                    font-size: 28px;
+                    font-weight: 700;
+                }
 
-        HorizontalLayout {
-            spacing: 20px;
-            alignment: center;
+                HorizontalLayout {
+                    spacing: 20px;
+                    alignment: center;
 
-            Button {
-                text: "Increase value";
-                height: 40px;
-                clicked => {
-                    root.request-increase-value();
+                    Button {
+                        text: "Increase value";
+                        height: 40px;
+                        clicked => {
+                            root.request-increase-value();
+                        }
+                    }
+
+                    Button {
+                        text: "Decrease value";
+                        height: 40px;
+                        clicked => {
+                            root.request-decrease-value();
+                        }
+                    }
+                }
+
+                TextEdit {
+                    text: root.app-info;
+                    placeholder-text: "App information will be shown here";
+                    horizontal-alignment: center;
+                    width: 100%;
+                    height: 250px;
+                    read-only: true;
+                }
+
+                ListView {
+                    for data in [
+                        { text: "Blue", color: #0000ff, bg: #eeeeee },
+                        { text: "Red", color: #ff0000, bg: #eeeeee },
+                        { text: "Green", color: #00ff00, bg: #eeeeee },
+                        { text: "Yellow", color: #ffff00, bg: #222222 },
+                        { text: "Black", color: #000000, bg: #eeeeee },
+                        { text: "White", color: #ffffff, bg: #222222 },
+                        { text: "Magenta", color: #ff00ff, bg: #eeeeee },
+                        { text: "Cyan", color: #00ffff, bg: #222222 },
+                    ]: Rectangle {
+                        height: 30px;
+                        background: data.bg;
+                        width: parent.width;
+                        Text {
+                            x: 0;
+                            text: data.text;
+                            color: data.color;
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 20px;
+                    alignment: center;
+
+                    Button {
+                        text: "Record";
+                        height: 40px;
+                        width: 100%;
+
+                        clicked => {
+                            root.request-record();
+                        }
+                    }
                 }
             }
-
-            Button {
-                text: "Decrease value";
-                height: 40px;
-                clicked => {
-                    root.request-decrease-value();
-                }
-            }
         }
 
-        HorizontalLayout {
-            spacing: 20px;
-            alignment: center;
-
-            Button {
-                text: "Record";
-                height: 40px;
-                width: 100%;
-
-                clicked => {
-                    root.request-record();
-                }
+        Tab {
+            title: "Second";
+            Rectangle {
+                background: pink;
             }
         }
     }

@@ -1,3 +1,4 @@
+use anyhow::{Context, anyhow};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{FromSample, Sample, SizedSample};
 use hound::{WavSpec, WavWriter};
@@ -25,19 +26,16 @@ impl VoiceRecorder {
     }
 
     /// 开始录音
-    pub fn start_recording<P: AsRef<Path>>(
-        &mut self,
-        filename: P,
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    pub fn start_recording<P: AsRef<Path>>(&mut self, filename: P) -> Result<(), anyhow::Error> {
         if self.is_recording {
-            return Err("Already recording".into());
+            return Err(anyhow!("录音器已启动"));
         }
 
         // 初始化音频设备
         let host = cpal::default_host();
         let device = host
             .default_input_device()
-            .ok_or("Failed to get default input device")?;
+            .context("Failed to get default input device")?;
 
         // 尝试获取默认配置，如果失败则尝试手动构建配置
         match device.default_input_config() {
@@ -62,7 +60,7 @@ impl VoiceRecorder {
         config: &cpal::StreamConfig,
         sample_format: cpal::SampleFormat,
         filename: P,
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    ) -> Result<(), anyhow::Error> {
         // 创建WAV写入器
         let spec = WavSpec {
             channels: config.channels,         // 使用设备支持的声道数
@@ -81,7 +79,12 @@ impl VoiceRecorder {
         let wav_writer = WavWriter::new(buffer, spec)?;
 
         {
-            let mut writer = self.writer.lock().unwrap();
+            let mut writer = match self.writer.lock() {
+                Ok(writer) => writer,
+                Err(_e) => {
+                    return Err(anyhow!("Failed to lock writer"));
+                }
+            };
             *writer = Some(wav_writer);
         }
 
@@ -94,7 +97,7 @@ impl VoiceRecorder {
             cpal::SampleFormat::I16 => self.start_stream::<i16>(device, config, sample_format)?,
             cpal::SampleFormat::I32 => self.start_stream::<i32>(device, config, sample_format)?,
             cpal::SampleFormat::F32 => self.start_stream_f32(device, config)?,
-            format => return Err(format!("Unsupported sample format: {}", format).into()),
+            format => return Err(anyhow!(format!("Unsupported sample format: {}", format))),
         }
 
         self.is_recording = true;
@@ -110,19 +113,17 @@ impl VoiceRecorder {
         &mut self,
         device: &cpal::Device,
         filename: P,
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    ) -> Result<(), anyhow::Error> {
         // 获取设备支持的配置范围
         let supported_configs = match device.supported_input_configs() {
             Ok(configs) => configs.collect::<Vec<_>>(),
             Err(e) => {
-                error!("无法获取支持的输入配置: {}", e);
-                return Err(format!("无法获取支持的输入配置: {}", e).into());
+                return Err(anyhow!(format!("无法获取支持的输入配置: {}", e)));
             }
         };
 
         if supported_configs.is_empty() {
-            error!("设备不支持任何输入配置");
-            return Err("设备不支持任何输入配置".into());
+            return Err(anyhow!("设备不支持任何输入配置"));
         }
 
         info!("支持的配置: {:?}", supported_configs);
@@ -231,9 +232,8 @@ impl VoiceRecorder {
         }
 
         // 如果所有配置都失败了，返回最后一个错误
-        let final_error = last_error.unwrap_or_else(|| "所有配置尝试均失败".into());
-        error!("所有音频配置尝试均失败。最后一个错误: {}", final_error);
-        Err(final_error.into())
+        let final_error = last_error.unwrap();
+        Err(final_error)
     }
 
     /// 尝试使用特定配置进行录音
@@ -243,7 +243,7 @@ impl VoiceRecorder {
         filename: &Path,
         config: &cpal::StreamConfig,
         sample_format: cpal::SampleFormat,
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    ) -> Result<(), anyhow::Error> {
         info!("尝试使用配置: {:?}", config);
 
         // 创建WAV写入器
@@ -257,16 +257,14 @@ impl VoiceRecorder {
         // 确保目录存在
         if let Some(parent) = filename.parent() {
             if let Err(e) = std::fs::create_dir_all(parent) {
-                error!("无法创建目录 {}: {}", parent.display(), e);
-                return Err(format!("无法创建目录 {}: {}", parent.display(), e).into());
+                return Err(anyhow!(format!("无法创建目录 {}: {}", parent.display(), e)));
             }
         }
 
         let file = match File::create(filename) {
             Ok(file) => file,
             Err(e) => {
-                error!("无法创建文件 {}: {}", filename.display(), e);
-                return Err(format!("无法创建文件 {}: {}", filename.display(), e).into());
+                return Err(anyhow!(format!("无法创建文件 {}: {}", filename.display(), e)));
             }
         };
 
@@ -274,13 +272,17 @@ impl VoiceRecorder {
         let wav_writer = match WavWriter::new(buffer, spec) {
             Ok(writer) => writer,
             Err(e) => {
-                error!("无法创建WAV写入器: {}", e);
-                return Err(format!("无法创建WAV写入器: {}", e).into());
+                return Err(anyhow!(format!("无法创建WAV写入器: {}", e)));
             }
         };
 
         {
-            let mut writer = self.writer.lock().unwrap();
+            let mut writer = match self.writer.lock() {
+                Ok(writer) => writer,
+                Err(e) => {
+                    return Err(anyhow!(format!("无法锁定写入器: {}", e)));
+                }
+            };
             *writer = Some(wav_writer);
         }
 
@@ -291,9 +293,7 @@ impl VoiceRecorder {
             cpal::SampleFormat::I32 => self.start_stream::<i32>(device, config, sample_format)?,
             cpal::SampleFormat::F32 => self.start_stream_f32(device, config)?,
             format => {
-                let err_msg = format!("不支持的样本格式: {:?}", format);
-                error!("{}", err_msg);
-                return Err(err_msg.into());
+                return Err(anyhow!(format!("不支持的样本格式: {:?}", format)));
             }
         }
 
@@ -306,10 +306,9 @@ impl VoiceRecorder {
     }
 
     /// 停止录音
-    pub fn stop_recording(&mut self) -> Result<(), Box<dyn std::error::Error>> {
+    pub fn stop_recording(&mut self) -> Result<(), anyhow::Error> {
         if !self.is_recording {
-            warn!("录音器未在录音状态");
-            return Err("录音器未在录音状态".into());
+            return Err(anyhow::anyhow!("未开始录音"));
         }
 
         if let Some(stream) = self.stream.take() {
@@ -317,17 +316,22 @@ impl VoiceRecorder {
         }
 
         {
-            let mut writer = self.writer.lock().unwrap();
-            if let Some(wav_writer) = writer.take() {
-                if let Err(e) = wav_writer.finalize() {
-                    error!("无法完成WAV文件: {}", e);
-                    return Err(format!("无法完成WAV文件: {}", e).into());
+            // 使用 match 来处理 lock() 的结果，而不是使用 ? 操作符
+            match self.writer.lock() {
+                Ok(mut writer) => {
+                    if let Some(wav_writer) = writer.take() {
+                        if let Err(e) = wav_writer.finalize() {
+                            return Err(anyhow::anyhow!("无法完成WAV文件: {:?}", e));
+                        }
+                    }
+                }
+                Err(e) => {
+                    return Err(anyhow::anyhow!("无法获取writer锁: {:?}", e));
                 }
             }
         }
 
         self.is_recording = false;
-        info!("录音已停止");
         Ok(())
     }
 
@@ -342,7 +346,7 @@ impl VoiceRecorder {
         device: &cpal::Device,
         config: &cpal::StreamConfig,
         sample_format: cpal::SampleFormat,
-    ) -> Result<(), Box<dyn std::error::Error>>
+    ) -> Result<(), anyhow::Error>
     where
         F: SizedSample + FromSample<f32>,
         f32: FromSample<F>,
@@ -371,23 +375,9 @@ impl VoiceRecorder {
                 err_fn,
                 None,
             )
-            .map_err(|e| {
-                let err_msg = format!(
-                    "无法构建输入流: {} (格式: {:?}, 通道数: {}, 采样率: {})",
-                    e, sample_format, channels, sample_rate
-                );
-                error!("{}", err_msg);
-                err_msg
-            })?;
+            .context("无法构建音频输入流")?;
 
-        stream.play().map_err(|e| {
-            let err_msg = format!(
-                "无法启动音频流播放: {} (格式: {:?}, 通道数: {}, 采样率: {})",
-                e, sample_format, channels, sample_rate
-            );
-            error!("{}", err_msg);
-            err_msg
-        })?;
+        stream.play().context("无法播放音频流")?;
         self.stream = Some(stream);
         Ok(())
     }
@@ -397,7 +387,7 @@ impl VoiceRecorder {
         &mut self,
         device: &cpal::Device,
         config: &cpal::StreamConfig,
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    ) -> Result<(), anyhow::Error> {
         let writer = self.writer.clone();
         let channels = config.channels;
         let sample_rate = config.sample_rate.0;
@@ -422,23 +412,9 @@ impl VoiceRecorder {
                 err_fn,
                 None,
             )
-            .map_err(|e| {
-                let err_msg = format!(
-                    "无法构建F32输入流: {} (通道数: {}, 采样率: {})",
-                    e, channels, sample_rate
-                );
-                error!("{}", err_msg);
-                err_msg
-            })?;
+            .context("无法构建F32音频输入流")?;
 
-        stream.play().map_err(|e| {
-            let err_msg = format!(
-                "无法启动F32音频流播放: {} (通道数: {}, 采样率: {})",
-                e, channels, sample_rate
-            );
-            error!("{}", err_msg);
-            err_msg
-        })?;
+        stream.play().context("无法播放F32音频流")?;
         self.stream = Some(stream);
         Ok(())
     }
@@ -448,20 +424,26 @@ impl VoiceRecorder {
 fn write_data_from_sample<T>(
     input: &[T],
     writer: &Arc<Mutex<Option<WavWriter<BufWriter<File>>>>>,
-) -> Result<(), Box<dyn std::error::Error>>
+) -> Result<(), anyhow::Error>
 where
     T: SizedSample + FromSample<f32>,
     f32: FromSample<T>,
 {
-    let mut guard = writer.lock().unwrap();
-    if let Some(writer) = guard.as_mut() {
-        for &sample in input.iter() {
-            let f32_sample = f32::from_sample(sample);
-            // 将f32样本转换为i16样本以匹配WAV规范
-            let i16_sample = (f32_sample * i16::MAX as f32) as i16;
-            if let Err(e) = writer.write_sample(i16_sample) {
-                return Err(format!("写入音频样本失败: {}", e).into());
+    match writer.lock() {
+        Ok(mut guard) => {
+            if let Some(writer) = guard.as_mut() {
+                for &sample in input.iter() {
+                    let f32_sample = f32::from_sample(sample);
+                    // 将f32样本转换为i16样本以匹配WAV规范
+                    let i16_sample = (f32_sample * i16::MAX as f32) as i16;
+                    if let Err(e) = writer.write_sample(i16_sample) {
+                        return Err(anyhow!(format!("写入音频样本失败: {}", e)));
+                    }
+                }
             }
+        }
+        Err(e) => {
+            return Err(anyhow!(format!("无法获取writer锁: {:?}", e)));
         }
     }
     Ok(())
@@ -471,17 +453,24 @@ where
 fn write_data_f32(
     input: &[f32],
     writer: &Arc<Mutex<Option<WavWriter<BufWriter<File>>>>>,
-) -> Result<(), Box<dyn std::error::Error>> {
-    let mut guard = writer.lock().unwrap();
-    if let Some(writer) = guard.as_mut() {
-        for &sample in input.iter() {
-            // 将f32样本转换为i16样本以匹配WAV规范
-            let i16_sample = (sample * i16::MAX as f32) as i16;
-            if let Err(e) = writer.write_sample(i16_sample) {
-                return Err(format!("写入F32音频样本失败: {}", e).into());
+) -> Result<(), anyhow::Error> {
+    match writer.lock() {
+        Ok(mut guard) => {
+            if let Some(writer) = guard.as_mut() {
+                for &sample in input.iter() {
+                    // 将f32样本转换为i16样本以匹配WAV规范
+                    let i16_sample = (sample * i16::MAX as f32) as i16;
+                    if let Err(e) = writer.write_sample(i16_sample) {
+                        return Err(anyhow!(format!("写入F32音频样本失败: {:?}", e)));
+                    }
+                }
             }
         }
+        Err(e) => {
+            return Err(anyhow!(format!("无法获取writer锁: {:?}", e)));
+        }
     }
+
     Ok(())
 }
 
