@@ -8,12 +8,13 @@ cfg_if! {
         use std::fs::{File, read_to_string};
         use std::fs;
         use std::io::Write;
+        use android_permissions::{self as permissions, PermissionManager};
+        use jni::objects::JObject;
+        use jni::JavaVM;
     }
 }
 
 mod voice_record;
-mod voice_record_test;
-mod file_logger;
 
 use std::env;
 use std::sync::{Arc, Mutex};
@@ -36,27 +37,11 @@ fn update_app_info(ui: &AppWindow, additional_info: &str) {
 #[cfg(target_os = "android")]
 #[unsafe(no_mangle)]
 fn android_main(app: slint::android::AndroidApp) -> Result<(), anyhow::Error> {
-    // 更全面的日志初始化配置
     android_logger::init_once(
         Config::default()
             .with_max_level(LevelFilter::Trace)
             .with_tag("slint-app2"),
     );
-    
-    // 初始化文件日志记录器
-    let log_file_path = "/storage/emulated/0/Android/data/top.qinhuajun.slint_app2/app.log";
-    match file_logger::FileLogger::new(&log_file_path) {
-        Ok(logger) => {
-            if let Err(e) = logger.init(LevelFilter::Trace) {
-                eprintln!("初始化文件日志记录器失败: {}", e);
-            } else {
-                info!("文件日志记录器初始化成功: {}", log_file_path);
-            }
-        }
-        Err(e) => {
-            eprintln!("创建文件日志记录器失败: {}", e);
-        }
-    }
 
     // 在应用启动时创建一个文件来验证应用是否正常运行
     let file_path = "/storage/emulated/0/Android/data/top.qinhuajun.slint_app2/startup_test.txt";
@@ -90,7 +75,7 @@ fn android_main(app: slint::android::AndroidApp) -> Result<(), anyhow::Error> {
     // 添加调试信息
     debug!("开始初始化Slint Android应用");
 
-    slint::android::init_with_event_listener(app, |event| {
+    slint::android::init_with_event_listener(app.clone(), |event| {
         debug!("收到事件: {:?}", event);
     })?;
 
@@ -190,31 +175,54 @@ fn android_main(app: slint::android::AndroidApp) -> Result<(), anyhow::Error> {
     let request_record = move || {
         debug!("点击录音按钮");
         let ui = ui_handle.unwrap();
-        // 使用录音器开始或停止录音
-        let mut recorder = RECORDER.lock().unwrap();
-        if recorder.is_recording() {
-            match recorder.stop_recording() {
-                Ok(_) => {
-                    info!("录音已停止");
-                    update_app_info(&ui, "录音已停止");
-                }
-                Err(e) => {
-                    error!("停止录音失败: {}", e);
-                    update_app_info(&ui, &format!("停止录音失败: {}", e));
+        let vm = unsafe { JavaVM::from_raw(app.vm_as_ptr() as _) }.expect("Failed to get JavaVM");
+        let activity_obj = unsafe { JObject::from_raw(app.activity_as_ptr() as *mut _) };
+        // 检查录音权限
+        let manager = match PermissionManager::create(vm, activity_obj) {
+            Ok(manager) => manager,
+            Err(e) => {
+                error!("get permission manager failed, {:?}", e);
+                update_app_info(&ui, format!("获取权限管理器失败: {:?}", e).as_str());
+                return;
+            }
+        };
+        match &manager.check(&permissions::RECORD_AUDIO) {
+            Ok(has_permission) => {
+                if *has_permission {
+                    info!("录音权限已授予");
+                    start_or_stop_recording(ui);
+                } else {
+                    info!("录音权限被拒绝，请求权限");
+                    update_app_info(&ui, "请求录音权限...");
+                    let request = manager.request(&[&permissions::RECORD_AUDIO]);
+                    slint::spawn_local(async move {
+                        match request {
+                            Ok(grants) => {
+                                if let Some(granted) =
+                                    grants.get(&permissions::RECORD_AUDIO.as_str().to_string())
+                                {
+                                    if *granted {
+                                        info!("录音权限请求成功");
+                                        update_app_info(&ui, "录音权限已授予");
+                                        start_or_stop_recording(ui);
+                                    } else {
+                                        error!("录音权限被拒绝");
+                                        update_app_info(&ui, "录音权限被拒绝，无法录音");
+                                    }
+                                }
+                            }
+                            Err(e) => {
+                                error!("请求权限时出错: {}", e);
+                                update_app_info(&ui, &format!("请求权限时出错: {}", e));
+                            }
+                        }
+                    })
+                    .unwrap();
                 }
             }
-        } else {
-            match recorder.start_recording(
-                "/storage/emulated/0/Android/data/top.qinhuajun.slint_app2/recording.wav",
-            ) {
-                Ok(_) => {
-                    info!("录音已开始");
-                    update_app_info(&ui, "录音已开始");
-                }
-                Err(e) => {
-                    error!("开始录音失败: {}", e);
-                    update_app_info(&ui, &format!("开始录音失败: {}", e));
-                }
+            Err(e) => {
+                error!("检查权限时出错: {}", e);
+                update_app_info(&ui, &format!("检查权限时出错: {}", e));
             }
         }
     };
@@ -231,4 +239,35 @@ fn android_main(app: slint::android::AndroidApp) -> Result<(), anyhow::Error> {
     debug!("UI运行结束");
 
     Ok(())
+}
+
+#[cfg(target_os = "android")]
+fn start_or_stop_recording(ui: AppWindow) {
+    // 使用录音器开始或停止录音
+    let mut recorder = RECORDER.lock().unwrap();
+    if recorder.is_recording() {
+        match recorder.stop_recording() {
+            Ok(_) => {
+                info!("录音已停止");
+                update_app_info(&ui, "录音已停止");
+            }
+            Err(e) => {
+                error!("停止录音失败: {}", e);
+                update_app_info(&ui, &format!("停止录音失败: {}", e));
+            }
+        }
+    } else {
+        match recorder.start_recording(
+            "/storage/emulated/0/Android/data/top.qinhuajun.slint_app2/recording.wav",
+        ) {
+            Ok(_) => {
+                info!("录音已开始");
+                update_app_info(&ui, "录音已开始");
+            }
+            Err(e) => {
+                error!("开始录音失败: {}", e);
+                update_app_info(&ui, &format!("开始录音失败: {}", e));
+            }
+        }
+    }
 }

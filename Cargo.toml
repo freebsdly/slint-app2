@@ -8,8 +8,8 @@ edition = "2024"
 [dependencies]
 slint = { version = "1.13.1", features = ["backend-android-activity-06"] }
 # android
-jni = "0.21"
 android_logger = "0.15"
+android-permissions = "0.1.2"
 #
 lazy_static = "1.4"
 #
@@ -25,6 +25,8 @@ thiserror = "2.0"
 anyhow = "1.0"
 # 时间处理
 chrono = { version = "0.4", features = ["serde"] }
+# JNI
+jni = "0.21"
 
 [build-dependencies]
 slint-build = "1.13"
@@ -40,3 +42,12 @@ package = "top.qinhuajun.slint_app2"
 [package.metadata.android.sdk]
 min_sdk_version = 29
 target_sdk_version = 29
+
+[[package.metadata.android.uses_permission]]
+name = "android.permission.WRITE_EXTERNAL_STORAGE"
+
+[[package.metadata.android.uses_permission]]
+name = "android.permission.READ_EXTERNAL_STORAGE"
+
+[[package.metadata.android.uses_permission]]
+name = "android.permission.RECORD_AUDIO"
