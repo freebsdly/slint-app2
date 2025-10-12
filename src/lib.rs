@@ -7,8 +7,8 @@ cfg_if! {
     }
 }
 
-mod voice_record;
 mod platform;
+mod voice_record;
 
 use std::sync::{Arc, Mutex};
 use voice_record::VoiceRecorder;
@@ -24,7 +24,7 @@ slint::include_modules!();
 #[unsafe(no_mangle)]
 fn android_main(app: slint::android::AndroidApp) -> Result<(), anyhow::Error> {
     platform::android::init_logger();
-    
+
     slint::android::init_with_event_listener(app.clone(), |event| {
         debug!("收到事件: {:?}", event);
     })?;
@@ -48,7 +48,6 @@ fn android_main(app: slint::android::AndroidApp) -> Result<(), anyhow::Error> {
 
     let ui_handle = ui.as_weak();
     let request_increase_value = move || {
-        debug!("点击增加按钮");
         let ui = ui_handle.unwrap();
         let current_value = ui.get_counter();
         ui.set_counter(current_value + 1);
@@ -59,7 +58,6 @@ fn android_main(app: slint::android::AndroidApp) -> Result<(), anyhow::Error> {
 
     let ui_handle = ui.as_weak();
     let request_decrease_value = move || {
-        debug!("点击减少按钮");
         let ui = ui_handle.unwrap();
         let current_value = ui.get_counter();
         ui.set_counter(current_value - 1);
@@ -70,11 +68,16 @@ fn android_main(app: slint::android::AndroidApp) -> Result<(), anyhow::Error> {
 
     let ui_handle = ui.as_weak();
     let request_record = move || {
-        debug!("点击录音按钮");
         let ui = ui_handle.unwrap();
         let app = app.clone();
         slint::spawn_local(async move {
-            match platform::android::check_and_request_permissions(app, &permissions::RECORD_AUDIO, &ui).await {
+            match platform::android::check_and_request_permissions(
+                app,
+                &permissions::RECORD_AUDIO,
+                &ui,
+            )
+            .await
+            {
                 Ok(_) => {
                     info!("已获取录音权限");
                     platform::android::update_app_info(&ui, "已获取录音权限");
@@ -96,9 +99,5 @@ fn android_main(app: slint::android::AndroidApp) -> Result<(), anyhow::Error> {
     // 注册事件回调
     ui.on_event_received(event_received);
 
-    debug!("开始运行UI");
-    ui.run()?;
-    debug!("UI运行结束");
-
-    Ok(())
+    ui.run().map_err(|_| anyhow::anyhow!("UI 运行错误"))
 }

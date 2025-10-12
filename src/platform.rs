@@ -1,15 +1,15 @@
 #[cfg(target_os = "android")]
 pub mod android {
     use android_logger::Config;
-    use log::{LevelFilter, error, info};
+    use android_permissions::{Permission, PermissionManager};
     use chrono::Utc;
-    use std::fs::{File, read_to_string, read_dir};
-    use std::env;
-    use std::io::Write;
-    use android_permissions::{PermissionManager, Permission};
-    use jni::objects::JObject;
     use jni::JavaVM;
-    
+    use jni::objects::JObject;
+    use log::{LevelFilter, error};
+    use std::env;
+    use std::fs::{File, read_dir, read_to_string};
+    use std::io::Write;
+
     pub fn init_logger() {
         android_logger::init_once(
             Config::default()
@@ -17,13 +17,13 @@ pub mod android {
                 .with_tag("slint-app2"),
         );
     }
-    
+
     pub fn update_app_info(ui: &crate::AppWindow, additional_info: &str) {
         let current_info = ui.get_app_info();
         let new_info = format!("{}\n{}", current_info, additional_info);
         ui.set_app_info(new_info.into());
     }
-    
+
     pub fn write_test_file(ui: &crate::AppWindow, file_path: &str) {
         match File::create(&file_path) {
             Ok(mut file) => {
@@ -39,26 +39,26 @@ pub mod android {
             }
         };
     }
-    
+
     pub fn list_work_dirs(ui: &crate::AppWindow) {
         // 获取当前工作目录并添加到应用信息中
         match env::current_dir() {
             Ok(current_dir) => {
                 let dir_str = current_dir.to_string_lossy().to_string();
                 update_app_info(&ui, &format!("工作目录: {}\n", dir_str));
-    
+
                 // 读取并添加工作目录的内容（限制为前10个项目）
                 match read_dir(&current_dir) {
                     Ok(entries) => {
                         update_app_info(&ui, "\n目录内容:\n");
                         let mut count = 0;
-    
+
                         for entry in entries {
                             if count >= 10 {
                                 update_app_info(&ui, "  ...\n");
                                 break;
                             }
-    
+
                             if let Ok(entry) = entry {
                                 if let Some(file_name) = entry.file_name().to_str() {
                                     update_app_info(&ui, &format!("  {}\n", file_name));
@@ -77,7 +77,7 @@ pub mod android {
             }
         }
     }
-    
+
     pub fn read_file_content(ui: &crate::AppWindow, file_path: &str) {
         // 添加文件内容信息
         update_app_info(&ui, "\n文件内容:\n");
@@ -90,7 +90,7 @@ pub mod android {
             }
         }
     }
-    
+
     pub async fn check_and_request_permissions(
         app: slint::android::AndroidApp,
         permission: &Permission,
@@ -98,7 +98,7 @@ pub mod android {
     ) -> Result<(), anyhow::Error> {
         // 设置权限请求状态
         ui.set_is_requesting_permission(true);
-        
+
         let vm = unsafe { JavaVM::from_raw(app.vm_as_ptr() as _) }.expect("Failed to get JavaVM");
         let activity_obj = unsafe { JObject::from_raw(app.activity_as_ptr() as *mut _) };
         let manager = match PermissionManager::create(vm, activity_obj) {
@@ -109,7 +109,6 @@ pub mod android {
                 return Err(anyhow::anyhow!(e.to_string()));
             }
         };
-        let permission_name = permission.as_str().to_string();
         let result = match &manager.check(permission) {
             Ok(has_permission) => {
                 if *has_permission {
@@ -128,22 +127,18 @@ pub mod android {
                                 Err(anyhow::anyhow!("权限被拒绝"))
                             }
                         }
-                        Err(e) => {
-                            Err(anyhow::anyhow!(e.to_string()))
-                        }
+                        Err(e) => Err(anyhow::anyhow!(e.to_string())),
                     }
                 }
             }
-            Err(e) => {
-                Err(anyhow::anyhow!(e.to_string()))
-            }
+            Err(e) => Err(anyhow::anyhow!(e.to_string())),
         };
-        
+
         // 重置权限请求状态
         ui.set_is_requesting_permission(false);
         result
     }
-    
+
     pub fn start_or_stop_recording(ui: &crate::AppWindow) {
         // 使用录音器开始或停止录音
         let mut recorder = crate::RECORDER.lock().unwrap();
