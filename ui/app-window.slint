@@ -6,6 +6,9 @@ export component AppWindow inherits Window {
     in-out property <int> counter: 0;
     // 添加应用信息属性
     in-out property <string> app-info;
+    // 添加录音状态属性
+    in-out property <bool> is-recording: false;
+    in-out property <bool> is-requesting-permission: false;
     callback request-increase-value();
     callback request-decrease-value();
     callback request-record();
@@ -88,9 +91,11 @@ export component AppWindow inherits Window {
                     alignment: center;
 
                     Button {
-                        text: "Record";
+                        text: root.is-requesting-permission ? "Requesting..." : 
+                              root.is-recording ? "Recording..." : "Record";
                         height: 40px;
                         width: 100%;
+                        enabled: !root.is-requesting-permission; // 请求权限时禁用按钮
 
                         clicked => {
                             root.request-record();

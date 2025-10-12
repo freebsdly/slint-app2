@@ -73,13 +73,12 @@ fn android_main(app: slint::android::AndroidApp) -> Result<(), anyhow::Error> {
         debug!("点击录音按钮");
         let ui = ui_handle.unwrap();
         let app = app.clone();
-        let recorder = RECORDER.clone();
         slint::spawn_local(async move {
-            match platform::android::check_and_request_permissions(app, &permissions::RECORD_AUDIO).await {
+            match platform::android::check_and_request_permissions(app, &permissions::RECORD_AUDIO, &ui).await {
                 Ok(_) => {
                     info!("已获取录音权限");
                     platform::android::update_app_info(&ui, "已获取录音权限");
-                    platform::android::start_or_stop_recording(ui, &recorder);
+                    platform::android::start_or_stop_recording(&ui);
                 }
                 Err(e) => {
                     error!("获取录音权限失败: {}", e);
