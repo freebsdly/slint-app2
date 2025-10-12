@@ -3,12 +3,12 @@ use cfg_if::cfg_if;
 cfg_if! {
     if #[cfg(target_os = "android")] {
         use android_logger::Config;
-        use log::{LevelFilter, debug, error, info, trace, warn};
+        use log::{LevelFilter, debug, error, info};
         use chrono::Utc;
         use std::fs::{File, read_to_string};
         use std::fs;
         use std::io::Write;
-        use android_permissions::{self as permissions, PermissionManager};
+        use android_permissions::{self as permissions, PermissionManager, Permission};
         use jni::objects::JObject;
         use jni::JavaVM;
     }
@@ -113,6 +113,56 @@ fn read_file_content(ui: &AppWindow, file_path: &str) {
 }
 
 #[cfg(target_os = "android")]
+async fn check_and_request_permissions(
+    app: slint::android::AndroidApp,
+    permission: &Permission,
+) -> Result<(), anyhow::Error> {
+    let vm = unsafe { JavaVM::from_raw(app.vm_as_ptr() as _) }.expect("Failed to get JavaVM");
+    let activity_obj = unsafe { JObject::from_raw(app.activity_as_ptr() as *mut _) };
+    let manager = match PermissionManager::create(vm, activity_obj) {
+        Ok(manager) => manager,
+        Err(e) => {
+            error!("get permission manager failed, {:?}", e);
+            return Err(anyhow::anyhow!(e.to_string()));
+        }
+    };
+    let permission_name = permission.as_str().to_string();
+    return match &manager.check(permission) {
+        Ok(has_permission) => {
+            if *has_permission {
+                info!("已获取权限: {}", permission_name);
+                return Ok(());
+            }
+            let request = manager.request(&[permission]);
+            match request {
+                Ok(grants) => {
+                    if let Some(granted) = grants.get(permission.as_str()) {
+                        if *granted {
+                            info!("已获取权限: {}", permission_name);
+                            Ok(())
+                        } else {
+                            error!("权限被拒绝: {}", permission_name);
+                            Err(anyhow::anyhow!("权限被拒绝"))
+                        }
+                    } else {
+                        error!("权限被拒绝: {}", permission_name);
+                        Err(anyhow::anyhow!("权限被拒绝"))
+                    }
+                }
+                Err(e) => {
+                    error!("请求权限时出错: {}", e.to_string());
+                    Err(anyhow::anyhow!(e.to_string()))
+                }
+            }
+        }
+        Err(e) => {
+            error!("check permission failed, {:?}", e);
+            Err(anyhow::anyhow!(e.to_string()))
+        }
+    };
+}
+
+#[cfg(target_os = "android")]
 #[unsafe(no_mangle)]
 fn android_main(app: slint::android::AndroidApp) -> Result<(), anyhow::Error> {
     android_logger::init_once(
@@ -126,7 +176,6 @@ fn android_main(app: slint::android::AndroidApp) -> Result<(), anyhow::Error> {
     })?;
 
     let ui = AppWindow::new()?;
-    // 在应用启动时创建一个文件来验证应用是否正常运行
     let file_path = "/storage/emulated/0/Android/data/top.qinhuajun.slint_app2/startup_test.txt";
 
     write_test_file(&ui, file_path);
@@ -169,56 +218,21 @@ fn android_main(app: slint::android::AndroidApp) -> Result<(), anyhow::Error> {
     let request_record = move || {
         debug!("点击录音按钮");
         let ui = ui_handle.unwrap();
-        let vm = unsafe { JavaVM::from_raw(app.vm_as_ptr() as _) }.expect("Failed to get JavaVM");
-        let activity_obj = unsafe { JObject::from_raw(app.activity_as_ptr() as *mut _) };
-        // 检查录音权限
-        let manager = match PermissionManager::create(vm, activity_obj) {
-            Ok(manager) => manager,
-            Err(e) => {
-                error!("get permission manager failed, {:?}", e);
-                update_app_info(&ui, format!("获取权限管理器失败: {:?}", e).as_str());
-                return;
-            }
-        };
-        match &manager.check(&permissions::RECORD_AUDIO) {
-            Ok(has_permission) => {
-                if *has_permission {
-                    info!("录音权限已授予");
+        let app = app.clone();
+        slint::spawn_local(async move {
+            match check_and_request_permissions(app, &permissions::RECORD_AUDIO).await {
+                Ok(_) => {
+                    info!("已获取录音权限");
+                    update_app_info(&ui, "已获取录音权限");
                     start_or_stop_recording(ui);
-                } else {
-                    info!("录音权限被拒绝，请求权限");
-                    update_app_info(&ui, "请求录音权限...");
-                    let request = manager.request(&[&permissions::RECORD_AUDIO]);
-                    slint::spawn_local(async move {
-                        match request {
-                            Ok(grants) => {
-                                if let Some(granted) =
-                                    grants.get(&permissions::RECORD_AUDIO.as_str().to_string())
-                                {
-                                    if *granted {
-                                        info!("录音权限请求成功");
-                                        update_app_info(&ui, "录音权限已授予");
-                                        start_or_stop_recording(ui);
-                                    } else {
-                                        error!("录音权限被拒绝");
-                                        update_app_info(&ui, "录音权限被拒绝，无法录音");
-                                    }
-                                }
-                            }
-                            Err(e) => {
-                                error!("请求权限时出错: {}", e);
-                                update_app_info(&ui, &format!("请求权限时出错: {}", e));
-                            }
-                        }
-                    })
-                    .unwrap();
+                }
+                Err(e) => {
+                    error!("获取录音权限失败: {}", e);
+                    update_app_info(&ui, &format!("获取录音权限失败: {}", e));
                 }
             }
-            Err(e) => {
-                error!("检查权限时出错: {}", e);
-                update_app_info(&ui, &format!("检查权限时出错: {}", e));
-            }
-        }
+        })
+        .unwrap();
     };
 
     ui.on_request_increase_value(request_increase_value);
