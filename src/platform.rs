@@ -29,15 +29,12 @@ pub mod android {
             Ok(mut file) => {
                 let content = format!("应用启动时间: {}\n", Utc::now().to_rfc3339());
                 if let Err(e) = file.write_all(content.as_bytes()) {
-                    error!("写入启动文件失败: {}", e);
                     update_app_info(ui, &format!("写入启动文件失败: {}\n", e));
                 } else {
-                    info!("成功创建启动文件: {}", file_path);
                     update_app_info(ui, &format!("成功创建启动文件: {}\n", file_path));
                 }
             }
             Err(e) => {
-                error!("创建启动文件失败: {}", e);
                 update_app_info(ui, &format!("创建启动文件失败: {}\n", e));
             }
         };
@@ -49,7 +46,6 @@ pub mod android {
             Ok(current_dir) => {
                 let dir_str = current_dir.to_string_lossy().to_string();
                 update_app_info(&ui, &format!("工作目录: {}\n", dir_str));
-                info!("当前工作目录: {}", dir_str);
     
                 // 读取并添加工作目录的内容（限制为前10个项目）
                 match read_dir(&current_dir) {
@@ -72,13 +68,11 @@ pub mod android {
                         }
                     }
                     Err(e) => {
-                        error!("无法读取目录内容: {}", e);
                         update_app_info(&ui, &format!("\n无法读取目录内容: {}\n", e));
                     }
                 }
             }
             Err(e) => {
-                error!("无法获取当前工作目录: {}", e);
                 update_app_info(&ui, &format!("无法获取工作目录: {}\n", e));
             }
         }
@@ -90,10 +84,8 @@ pub mod android {
         match read_to_string(file_path) {
             Ok(content) => {
                 update_app_info(&ui, &format!("{}\n", content));
-                info!("成功读取文件内容: {}", file_path);
             }
             Err(e) => {
-                error!("读取文件失败 {}: {}", file_path, e);
                 update_app_info(&ui, &format!("无法读取文件内容: {}\n", e));
             }
         }
@@ -121,7 +113,6 @@ pub mod android {
         let result = match &manager.check(permission) {
             Ok(has_permission) => {
                 if *has_permission {
-                    info!("已获取权限: {}", permission_name);
                     Ok(())
                 } else {
                     let request = manager.request(&[permission]);
@@ -129,26 +120,21 @@ pub mod android {
                         Ok(grants) => {
                             if let Some(granted) = grants.get(permission.as_str()) {
                                 if *granted {
-                                    info!("已获取权限: {}", permission_name);
                                     Ok(())
                                 } else {
-                                    error!("权限被拒绝: {}", permission_name);
                                     Err(anyhow::anyhow!("权限被拒绝"))
                                 }
                             } else {
-                                error!("权限被拒绝: {}", permission_name);
                                 Err(anyhow::anyhow!("权限被拒绝"))
                             }
                         }
                         Err(e) => {
-                            error!("请求权限时出错: {}", e.to_string());
                             Err(anyhow::anyhow!(e.to_string()))
                         }
                     }
                 }
             }
             Err(e) => {
-                error!("check permission failed, {:?}", e);
                 Err(anyhow::anyhow!(e.to_string()))
             }
         };
@@ -164,12 +150,10 @@ pub mod android {
         if recorder.is_recording() {
             match recorder.stop_recording() {
                 Ok(_) => {
-                    info!("录音已停止");
                     update_app_info(ui, "录音已停止");
                     ui.set_is_recording(false);
                 }
                 Err(e) => {
-                    error!("停止录音失败: {}", e);
                     update_app_info(ui, &format!("停止录音失败: {}", e));
                 }
             }
@@ -178,12 +162,10 @@ pub mod android {
                 "/storage/emulated/0/Android/data/top.qinhuajun.slint_app2/recording.wav",
             ) {
                 Ok(_) => {
-                    info!("录音已开始");
                     update_app_info(ui, "录音已开始");
                     ui.set_is_recording(true);
                 }
                 Err(e) => {
-                    error!("开始录音失败: {}", e);
                     update_app_info(ui, &format!("开始录音失败: {}", e));
                 }
             }
