@@ -35,6 +35,84 @@ fn update_app_info(ui: &AppWindow, additional_info: &str) {
 }
 
 #[cfg(target_os = "android")]
+fn write_test_file(ui: &AppWindow, file_path: &str) {
+    match File::create(&file_path) {
+        Ok(mut file) => {
+            let content = format!("应用启动时间: {}\n", Utc::now().to_rfc3339());
+            if let Err(e) = file.write_all(content.as_bytes()) {
+                error!("写入启动文件失败: {}", e);
+                update_app_info(ui, &format!("写入启动文件失败: {}\n", e));
+            } else {
+                info!("成功创建启动文件: {}", file_path);
+                update_app_info(ui, &format!("成功创建启动文件: {}\n", file_path));
+            }
+        }
+        Err(e) => {
+            error!("创建启动文件失败: {}", e);
+            update_app_info(ui, &format!("创建启动文件失败: {}\n", e));
+        }
+    };
+}
+
+#[cfg(target_os = "android")]
+fn list_work_dirs(ui: &AppWindow) {
+    // 获取当前工作目录并添加到应用信息中
+    match env::current_dir() {
+        Ok(current_dir) => {
+            let dir_str = current_dir.to_string_lossy().to_string();
+            update_app_info(&ui, &format!("工作目录: {}\n", dir_str));
+            info!("当前工作目录: {}", dir_str);
+
+            // 读取并添加工作目录的内容（限制为前10个项目）
+            match fs::read_dir(&current_dir) {
+                Ok(entries) => {
+                    update_app_info(&ui, "\n目录内容:\n");
+                    let mut count = 0;
+
+                    for entry in entries {
+                        if count >= 10 {
+                            update_app_info(&ui, "  ...\n");
+                            break;
+                        }
+
+                        if let Ok(entry) = entry {
+                            if let Some(file_name) = entry.file_name().to_str() {
+                                update_app_info(&ui, &format!("  {}\n", file_name));
+                                count += 1;
+                            }
+                        }
+                    }
+                }
+                Err(e) => {
+                    error!("无法读取目录内容: {}", e);
+                    update_app_info(&ui, &format!("\n无法读取目录内容: {}\n", e));
+                }
+            }
+        }
+        Err(e) => {
+            error!("无法获取当前工作目录: {}", e);
+            update_app_info(&ui, &format!("无法获取工作目录: {}\n", e));
+        }
+    }
+}
+
+#[cfg(target_os = "android")]
+fn read_file_content(ui: &AppWindow, file_path: &str) {
+    // 添加文件内容信息
+    update_app_info(&ui, "\n文件内容:\n");
+    match read_to_string(file_path) {
+        Ok(content) => {
+            update_app_info(&ui, &format!("{}\n", content));
+            info!("成功读取文件内容: {}", file_path);
+        }
+        Err(e) => {
+            error!("读取文件失败 {}: {}", file_path, e);
+            update_app_info(&ui, &format!("无法读取文件内容: {}\n", e));
+        }
+    }
+}
+
+#[cfg(target_os = "android")]
 #[unsafe(no_mangle)]
 fn android_main(app: slint::android::AndroidApp) -> Result<(), anyhow::Error> {
     android_logger::init_once(
@@ -43,104 +121,20 @@ fn android_main(app: slint::android::AndroidApp) -> Result<(), anyhow::Error> {
             .with_tag("slint-app2"),
     );
 
-    // 在应用启动时创建一个文件来验证应用是否正常运行
-    let file_path = "/storage/emulated/0/Android/data/top.qinhuajun.slint_app2/startup_test.txt";
-    let mut app_info = String::new();
-
-    match File::create(&file_path) {
-        Ok(mut file) => {
-            let content = format!("应用启动时间: {}\n", Utc::now().to_rfc3339());
-            if let Err(e) = file.write_all(content.as_bytes()) {
-                error!("写入启动文件失败: {}", e);
-            } else {
-                info!("成功创建启动文件: {}", file_path);
-                app_info.push_str(&format!("成功创建启动文件: {}\n", file_path));
-            }
-        }
-        Err(e) => {
-            error!("创建启动文件失败: {}", e);
-            app_info.push_str(&format!("创建启动文件失败: {}\n", e));
-        }
-    };
-
-    // 使用多种日志级别确保能看到输出
-    trace!("[TRACE] Rust Android 应用开始启动!");
-    debug!("[DEBUG] Rust Android 应用开始启动!");
-    info!("[INFO] ===============================");
-    info!("[INFO] Rust Android 应用启动了!");
-    info!("[INFO] ===============================");
-    warn!("[WARN] Rust Android 应用开始启动!");
-    error!("[ERROR] Rust Android 应用开始启动!");
-
-    // 添加调试信息
-    debug!("开始初始化Slint Android应用");
-
     slint::android::init_with_event_listener(app.clone(), |event| {
         debug!("收到事件: {:?}", event);
     })?;
 
-    debug!("Slint Android初始化完成");
-
     let ui = AppWindow::new()?;
-    debug!("UI界面创建完成");
+    // 在应用启动时创建一个文件来验证应用是否正常运行
+    let file_path = "/storage/emulated/0/Android/data/top.qinhuajun.slint_app2/startup_test.txt";
 
-    // 获取当前工作目录并添加到应用信息中
-    match env::current_dir() {
-        Ok(current_dir) => {
-            let dir_str = current_dir.to_string_lossy().to_string();
-            app_info.push_str(&format!("工作目录: {}\n", dir_str));
-            info!("当前工作目录: {}", dir_str);
+    write_test_file(&ui, file_path);
+    list_work_dirs(&ui);
 
-            // 读取并添加工作目录的内容（限制为前10个项目）
-            match fs::read_dir(&current_dir) {
-                Ok(entries) => {
-                    app_info.push_str("\n目录内容:\n");
-                    let mut count = 0;
+    read_file_content(&ui, file_path);
 
-                    for entry in entries {
-                        if count >= 10 {
-                            app_info.push_str("  ...\n");
-                            break;
-                        }
-
-                        if let Ok(entry) = entry {
-                            if let Some(file_name) = entry.file_name().to_str() {
-                                app_info.push_str(&format!("  {}\n", file_name));
-                                count += 1;
-                            }
-                        }
-                    }
-                }
-                Err(e) => {
-                    error!("无法读取目录内容: {}", e);
-                    app_info.push_str(&format!("\n无法读取目录内容: {}\n", e));
-                }
-            }
-        }
-        Err(e) => {
-            error!("无法获取当前工作目录: {}", e);
-            app_info.push_str(&format!("无法获取工作目录: {}\n", e));
-        }
-    }
-
-    // 添加文件内容信息
-    app_info.push_str("\n文件内容:\n");
-    match read_to_string(file_path) {
-        Ok(content) => {
-            app_info.push_str(&format!("{}\n", content));
-            info!("成功读取文件内容: {}", file_path);
-        }
-        Err(e) => {
-            error!("读取文件失败 {}: {}", file_path, e);
-            app_info.push_str(&format!("无法读取文件内容: {}\n", e));
-        }
-    }
-
-    // 添加事件日志标题
-    app_info.push_str("\n事件日志:\n应用启动完成\n");
-
-    // 在UI中显示所有信息
-    ui.set_app_info(app_info.into());
+    update_app_info(&ui, "\n事件日志:\n应用启动完成\n");
 
     // 创建事件处理回调
     let ui_handle = ui.as_weak();
