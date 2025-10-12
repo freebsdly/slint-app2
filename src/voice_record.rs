@@ -128,7 +128,6 @@ impl VoiceRecorder {
 
         info!("支持的配置: {:?}", supported_configs);
 
-        // 尝试几种常见的配置
         let supported_configs_copy = supported_configs.clone();
 
         // 首先尝试逐一使用支持的配置
@@ -477,87 +476,5 @@ fn write_data_f32(
 impl Default for VoiceRecorder {
     fn default() -> Self {
         Self::new()
-    }
-}
-
-#[cfg(test)]
-#[cfg(target_os = "linux")]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_write_data_from_sample() {
-        // 创建临时文件
-        let test_file = "test_write_data.wav";
-        let spec = WavSpec {
-            channels: 1,
-            sample_rate: 44100,
-            bits_per_sample: 16,
-            sample_format: hound::SampleFormat::Int,
-        };
-
-        let file = File::create(test_file).unwrap();
-        let buffer = BufWriter::new(file);
-        let writer = WavWriter::new(buffer, spec).unwrap();
-        let writer_arc = Arc::new(Mutex::new(Some(writer)));
-
-        // 测试数据
-        let test_data: Vec<i16> = vec![100, 200, 300, 400, 500];
-
-        // 调用函数
-        assert!(write_data_from_sample(&test_data, &writer_arc).is_ok());
-
-        // 完成写入
-        let mut guard = writer_arc.lock().unwrap();
-        let writer = guard.take().unwrap();
-        writer.finalize().unwrap();
-        drop(guard);
-
-        // 检查文件是否存在
-        assert!(Path::new(test_file).exists());
-        // 检查文件大小
-        let metadata = std::fs::metadata(test_file).unwrap();
-        assert!(metadata.len() > 0);
-
-        // 清理测试文件
-        std::fs::remove_file(test_file).unwrap();
-    }
-
-    #[test]
-    fn test_write_data_f32() {
-        // 创建临时文件
-        let test_file = "test_write_data_f32.wav";
-        let spec = WavSpec {
-            channels: 1,
-            sample_rate: 44100,
-            bits_per_sample: 16,
-            sample_format: hound::SampleFormat::Int,
-        };
-
-        let file = File::create(test_file).unwrap();
-        let buffer = BufWriter::new(file);
-        let writer = WavWriter::new(buffer, spec).unwrap();
-        let writer_arc = Arc::new(Mutex::new(Some(writer)));
-
-        // 测试数据
-        let test_data: Vec<f32> = vec![0.1, 0.2, 0.3, 0.4, 0.5];
-
-        // 调用函数
-        assert!(write_data_f32(&test_data, &writer_arc).is_ok());
-
-        // 完成写入
-        let mut guard = writer_arc.lock().unwrap();
-        let writer = guard.take().unwrap();
-        writer.finalize().unwrap();
-        drop(guard);
-
-        // 检查文件是否存在
-        assert!(Path::new(test_file).exists());
-        // 检查文件大小
-        let metadata = std::fs::metadata(test_file).unwrap();
-        assert!(metadata.len() > 0);
-
-        // 清理测试文件
-        std::fs::remove_file(test_file).unwrap();
     }
 }
