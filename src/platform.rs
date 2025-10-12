@@ -12,8 +12,6 @@ pub mod android {
     use std::sync::{Arc, Mutex};
     use crate::voice_record::VoiceRecorder;
     
-    slint::include_modules!();
-    
     pub fn init_logger() {
         android_logger::init_once(
             Config::default()
@@ -22,13 +20,13 @@ pub mod android {
         );
     }
     
-    pub fn update_app_info(ui: &AppWindow, additional_info: &str) {
+    pub fn update_app_info(ui: &crate::AppWindow, additional_info: &str) {
         let current_info = ui.get_app_info();
         let new_info = format!("{}\n{}", current_info, additional_info);
         ui.set_app_info(new_info.into());
     }
     
-    pub fn write_test_file(ui: &AppWindow, file_path: &str) {
+    pub fn write_test_file(ui: &crate::AppWindow, file_path: &str) {
         match File::create(&file_path) {
             Ok(mut file) => {
                 let content = format!("应用启动时间: {}\n", Utc::now().to_rfc3339());
@@ -47,7 +45,7 @@ pub mod android {
         };
     }
     
-    pub fn list_work_dirs(ui: &AppWindow) {
+    pub fn list_work_dirs(ui: &crate::AppWindow) {
         // 获取当前工作目录并添加到应用信息中
         match env::current_dir() {
             Ok(current_dir) => {
@@ -88,7 +86,7 @@ pub mod android {
         }
     }
     
-    pub fn read_file_content(ui: &AppWindow, file_path: &str) {
+    pub fn read_file_content(ui: &crate::AppWindow, file_path: &str) {
         // 添加文件内容信息
         update_app_info(&ui, "\n文件内容:\n");
         match read_to_string(file_path) {
@@ -152,7 +150,7 @@ pub mod android {
         };
     }
     
-    pub fn start_or_stop_recording(ui: AppWindow, recorder: &Arc<Mutex<VoiceRecorder>>) {
+    pub fn start_or_stop_recording(ui: crate::AppWindow, recorder: &Arc<Mutex<VoiceRecorder>>) {
         // 使用录音器开始或停止录音
         let mut recorder = recorder.lock().unwrap();
         if recorder.is_recording() {
