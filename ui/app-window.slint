@@ -1,6 +1,7 @@
 import { Button, VerticalBox, AboutSlint, ScrollView } from "std-widgets.slint";
 import {LineEdit, TextEdit, StandardButton} from "std-widgets.slint";
 import { Switch ,ListView, TabWidget} from "std-widgets.slint";
+import { DatePickerPopup,TimePickerPopup } from "std-widgets.slint";
 
 export component AppWindow inherits Window {
     in-out property <int> counter: 0;
@@ -14,6 +15,11 @@ export component AppWindow inherits Window {
     callback request-record();
     // 添加事件回调
     callback event-received(string);
+
+    area := TouchArea { }
+
+    background: area.pressed ? yellow : white;
+    animate background { duration: 250ms; }
 
     TabWidget {
         Tab {
@@ -111,7 +117,59 @@ export component AppWindow inherits Window {
                 background: pink;
 
                 AboutSlint { }
+
+                date-picker := DatePickerPopup {
+                    x: (root.width - self.width) / 2;
+                    y: (root.height - self.height) / 2;
+                    close-policy: PopupClosePolicy.no-auto-close;
+
+                    accepted(date) => {
+                        date-picker.close();
+                    }
+                    canceled => {
+                        date-picker.close();
+                    }
+                }
+
+                date-picker-button := Button {
+                    text: @tr("Open Date Picker");
+
+                    clicked => {
+                        date-picker.show();
+                    }
+                }
+
+                time-picker := TimePickerPopup {
+                    x: (root.width - self.width) / 2;
+                    y: (root.height - self.height) / 4;
+                    width: 360px;
+                    height: 524px;
+                    canceled => {
+                        time-picker.close();
+                    }
+
+                    accepted(time) => {
+                        debug(time);
+                        time-picker.close();
+                    }
+                }
+
+                time-picker-button := Button {
+                    text: @tr("Open TimePicker");
+
+                    clicked => {
+                        time-picker.show();
+                    }
+                }
             }
+        }
+
+        Tab {
+            Image {
+                source: @image-url("images/sway_logo.png");
+            }
+
+            title: "Third";
         }
     }
 }
